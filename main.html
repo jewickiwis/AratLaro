@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mini Arcade — Friv Style Game Portal</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: radial-gradient(circle at top, #311042 0%, #140924 55%, #090412 100%); color: #ffffff; min-height: 100vh; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+    header { width: 100%; max-width: 1040px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 14px; background: rgba(255, 255, 255, 0.07); border: 2px solid rgba(255, 255, 255, 0.14); padding: 14px 22px; border-radius: 20px; margin-bottom: 24px; box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45); }
+    .logo { font-size: 1.85rem; font-weight: 900; letter-spacing: 1px; background: linear-gradient(90deg, #fde047, #fb923c, #f43f5e); -webkit-background-clip: text; -webkit-text-fill-color: transparent; text-transform: uppercase; }
+    .search-box { background: rgba(15, 23, 42, 0.85); border: 2px solid #4c1d95; color: #fff; padding: 9px 16px; border-radius: 999px; font-size: 0.95rem; width: 230px; outline: none; transition: border-color 0.2s; }
+    .search-box:focus { border-color: #fbbf24; }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 22px; justify-content: center; }
+    .filter-btn { background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); color: #e2e8f0; padding: 7px 16px; border-radius: 999px; font-size: 0.9rem; font-weight: 700; cursor: pointer; transition: all 0.18s; }
+    .filter-btn:hover, .filter-btn.active { background: #f59e0b; color: #1e1b4b; border-color: #fde047; transform: translateY(-2px); }
+
+    /* Friv-style Dense Tile Grid */
+    .friv-grid { width: 100%; max-width: 1040px; display: grid; grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)); gap: 14px; }
+    .game-tile { position: relative; aspect-ratio: 1 / 1; border-radius: 22px; text-decoration: none; color: white; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; text-align: center; border: 3px solid rgba(255, 255, 255, 0.25); box-shadow: 0 10px 20px rgba(0, 0, 0, 0.45), inset 0 4px 10px rgba(255, 255, 255, 0.25); transition: transform 0.22s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease, border-color 0.2s; overflow: hidden; }
+    .game-tile:hover { transform: scale(1.08) rotate(-1.5deg); border-color: #fde047; box-shadow: 0 18px 32px rgba(251, 191, 36, 0.45); z-index: 10; }
+    .game-tile.featured { grid-column: span 2; grid-row: span 2; border-width: 4px; border-color: #fbbf24; }
+    .tile-icon { font-size: 3.1rem; margin-bottom: 8px; filter: drop-shadow(0 5px 8px rgba(0, 0, 0, 0.4)); transition: transform 0.2s; }
+    .game-tile.featured .tile-icon { font-size: 5.5rem; margin-bottom: 14px; }
+    .game-tile:hover .tile-icon { transform: scale(1.12); }
+    .tile-title { font-size: 0.95rem; font-weight: 800; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.65); line-height: 1.2; }
+    .game-tile.featured .tile-title { font-size: 1.45rem; }
+    .badge { position: absolute; top: 10px; right: 10px; background: #ef4444; color: #fff; font-size: 0.7rem; font-weight: 900; padding: 3px 8px; border-radius: 999px; text-transform: uppercase; box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4); }
+    .badge.new { background: #10b981; }
+    .game-tile.coming-soon { opacity: 0.55; cursor: not-allowed; filter: grayscale(0.4); }
+    .game-tile.coming-soon:hover { transform: none; border-color: rgba(255, 255, 255, 0.25); box-shadow: 0 10px 20px rgba(0, 0, 0, 0.45); }
+
+    /* Tile Color Gradients */
+    .bg-casino { background: linear-gradient(135deg, #16a34a, #065f46); }
+    .bg-blue { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
+    .bg-purple { background: linear-gradient(135deg, #a855f7, #6b21a8); }
+    .bg-orange { background: linear-gradient(135deg, #f97316, #c2410c); }
+    .bg-pink { background: linear-gradient(135deg, #ec4899, #9d174d); }
+    .bg-cyan { background: linear-gradient(135deg, #06b6d4, #0e7490); }
+    .bg-slate { background: linear-gradient(135deg, #475569, #1e293b); }
+
+    @media (max-width: 520px) {
+      .game-tile.featured { grid-column: span 2; grid-row: span 1; aspect-ratio: auto; padding: 20px; }
+      .game-tile.featured .tile-icon { font-size: 3.4rem; margin-bottom: 6px; }
+      .search-box { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo">🎮 Mini Arcade</div>
+    <input type="text" id="searchInput" class="search-box" placeholder="Search games..." />
+  </header>
+
+  <div class="filters">
+    <button class="filter-btn active" data-cat="all">All Games</button>
+    <button class="filter-btn" data-cat="focus">Focus & Skill</button>
+    <button class="filter-btn" data-cat="puzzle">Puzzle</button>
+    <button class="filter-btn" data-cat="arcade">Arcade</button>
+  </div>
+
+  <main class="friv-grid" id="gameGrid">
+    <!-- FEATURED LIVE GAME: Links to shell-game/index.html -->
+    <a href="shell-game/index.html" class="game-tile featured bg-casino" data-cat="focus" data-name="6-cup shell game">
+      <span class="badge new">PLAY NOW</span>
+      <div class="tile-icon">🥤🟡</div>
+      <div class="tile-title">6-Cup Shell Game</div>
+    </a>
+
+    <!-- PLACEHOLDER TILES FOR YOUR NEXT GAMES -->
+    <a href="#" class="game-tile bg-blue coming-soon" data-cat="arcade" data-name="neon snake">
+      <span class="badge">SOON</span>
+      <div class="tile-icon">🐍</div>
+      <div class="tile-title">Neon Snake</div>
+    </a>
+
+    <a href="#" class="game-tile bg-purple coming-soon" data-cat="puzzle" data-name="memory flip">
+      <span class="badge">SOON</span>
+      <div class="tile-icon">🃏</div>
+      <div class="tile-title">Memory Flip</div>
+    </a>
+
+    <a href="#" class="game-tile bg-orange coming-soon" data-cat="focus" data-name="reflex tap">
+      <span class="badge">SOON</span>
+      <div class="tile-icon">⚡</div>
+      <div class="tile-title">Reflex Tap</div>
+    </a>
+
+    <a href="#" class="game-tile bg-pink coming-soon" data-cat="arcade" data-name="brick breaker">
+      <span class="badge">SOON</span>
+      <div class="tile-icon">🧱</div>
+      <div class="tile-title">Brick Breaker</div>
+    </a>
+
+    <a href="#" class="game-tile bg-cyan coming-soon" data-cat="puzzle" data-name="2048 slide">
+      <span class="badge">SOON</span>
+      <div class="tile-icon">🔢</div>
+      <div class="tile-title">2048 Slide</div>
+    </a>
+
+    <a href="#" class="game-tile bg-slate coming-soon" data-cat="arcade" data-name="tic tac toe">
+      <span class="badge">SOON</span>
+      <div class="tile-icon">⭕❌</div>
+      <div class="tile-title">Tic-Tac-Toe</div>
+    </a>
+  </main>
+
+  <script>
+    const searchInput = document.getElementById("searchInput");
+    const filterBtns = document.querySelectorAll(".filter-btn");
+    const tiles = document.querySelectorAll(".game-tile");
+    let activeCategory = "all";
+
+    function filterTiles() {
+      const query = searchInput.value.toLowerCase().trim();
+      tiles.forEach((tile) => {
+        const matchesCat = activeCategory === "all" || tile.dataset.cat === activeCategory;
+        const matchesName = tile.dataset.name.includes(query);
+        tile.style.display = matchesCat && matchesName ? "flex" : "none";
+      });
+    }
+
+    searchInput.addEventListener("input", filterTiles);
+
+    filterBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        filterBtns.forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        activeCategory = btn.dataset.cat;
+        filterTiles();
+      });
+    });
+
+    document.querySelectorAll(".coming-soon").forEach((tile) => {
+      tile.addEventListener("click", (e) => e.preventDefault());
+    });
+  </script>
+</body>
+</html>
