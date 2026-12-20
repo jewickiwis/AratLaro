@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Duck Derby Race — Mini Arcade</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: radial-gradient(circle at top, #0c4a6e 0%, #090d16 100%); color: #f8fafc; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 14px; user-select: none; overflow-x: hidden; }
+    .back-btn { position: fixed; top: 14px; left: 14px; background: #1e293b; color: #f8fafc; text-decoration: none; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569; font-size: 0.9rem; font-weight: 700; z-index: 20; }
+    h1 { font-size: 1.8rem; margin-bottom: 8px; background: linear-gradient(90deg, #fde047, #38bdf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .hud { display: flex; gap: 18px; background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; padding: 6px 20px; border-radius: 999px; font-weight: 700; margin-bottom: 10px; font-size: 0.95rem; }
+    .hud span { color: #fde047; }
+    #status { font-size: 1.05rem; font-weight: 700; color: #e2e8f0; min-height: 26px; margin-bottom: 10px; text-align: center; }
+    .track { position: relative; width: 100%; max-width: 640px; background: linear-gradient(180deg, #0284c7 0%, #0369a1 100%); border: 4px solid #38bdf8; border-radius: 16px; padding: 10px 0; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55); margin-bottom: 14px; overflow: hidden; }
+    .finish-line { position: absolute; top: 0; bottom: 0; right: 44px; width: 14px; background-image: repeating-conic-gradient(#fff 0% 25%, #0f172a 0% 50%); background-size: 14px 14px; border-left: 2px solid #fde047; z-index: 1; }
+    .lane { position: relative; height: 48px; border-bottom: 1px dashed rgba(255, 255, 255, 0.25); display: flex; align-items: center; padding-left: 10px; }
+    .lane:last-child { border-bottom: none; }
+    .lane.picked { background: rgba(253, 224, 71, 0.16); }
+    .lane-num { font-size: 0.78rem; font-weight: 900; color: rgba(255, 255, 255, 0.7); width: 20px; }
+    .duck { position: absolute; left: 28px; display: flex; align-items: center; gap: 4px; font-size: 1.85rem; z-index: 2; transition: transform 0.1s; filter: drop-shadow(0 4px 5px rgba(0, 0, 0, 0.45)); }
+    .duck-tag { font-size: 0.7rem; font-weight: 900; padding: 2px 6px; border-radius: 6px; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
+    @keyframes bob { 0%, 100% { transform: translateY(0) scaleX(-1); } 50% { transform: translateY(-4px) scaleX(-1); } }
+    .duck-emoji { display: inline-block; transform: scaleX(-1); }
+    .racing .duck-emoji { animation: bob 0.28s infinite ease-in-out; }
+    .panel { width: 100%; max-width: 640px; background: rgba(15, 23, 42, 0.88); border: 1px solid #334155; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .duck-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .pick-btn { background: #1e293b; color: #f8fafc; border: 2px solid #334155; border-radius: 10px; padding: 8px 6px; font-size: 0.85rem; font-weight: 800; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
+    .pick-btn.active { border-color: #fde047; background: #334155; box-shadow: 0 0 12px rgba(253, 224, 71, 0.35); }
+    .bet-row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; align-items: center; }
+    .bet-chips { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+    .chip { background: #1e293b; color: #fde047; border: 1px solid #475569; border-radius: 8px; padding: 6px 11px; font-size: 0.85rem; font-weight: 800; cursor: pointer; }
+    .chip.active { background: #eab308; color: #0f172a; border-color: #fde047; }
+    .race-btn { background: linear-gradient(135deg, #22c55e, #16a34a); color: #fff; border: none; padding: 11px 24px; border-radius: 10px; font-size: 1rem; font-weight: 900; cursor: pointer; box-shadow: 0 6px 16px rgba(34, 197, 94, 0.4); }
+    .race-btn:disabled { background: #475569; box-shadow: none; cursor: not-allowed; }
+    @media (max-width: 480px) { .duck-grid { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-btn">← Arcade</a>
+  <h1>Duck Derby Race</h1>
+  <div class="hud">
+    <div>Coins: <span id="coinsEl">1000</span> 🪙</div>
+    <div>Payout: <span>4x</span></div>
+    <div>Wins: <span id="winsEl">0</span></div>
+  </div>
+  <div id="status">Pick a duck and place your virtual coin bet!</div>
+  <div class="track" id="track">
+    <div class="finish-line"></div>
+  </div>
+  <div class="panel">
+    <div class="duck-grid" id="duckGrid"></div>
+    <div class="bet-row">
+      <div class="bet-chips" id="betChips">
+        <span style="font-size:0.85rem;color:#94a3b8;font-weight:700;">Bet:</span>
+        <button class="chip active" data-bet="50">50</button>
+        <button class="chip" data-bet="100">100</button>
+        <button class="chip" data-bet="250">250</button>
+        <button class="chip" data-bet="500">500</button>
+      </div>
+      <button class="race-btn" id="raceBtn" onclick="startRace()">Start Race!</button>
+    </div>
+  </div>
+ <script>
+    const DUCKS = [
+      { id: 0, name: "Quackers",   color: "#ef4444" },
+      { id: 1, name: "Captain",    color: "#3b82f6" },
+      { id: 2, name: "Speedy",     color: "#22c55e" },
+      { id: 3, name: "Goldie",     color: "#eab308" },
+      { id: 4, name: "Shadow",     color: "#a855f7" },
+      { id: 5, name: "Turbo",      color: "#f97316" }
+    ];
+
+    const trackEl = document.getElementById("track"), duckGrid = document.getElementById("duckGrid");
+    const coinsEl = document.getElementById("coinsEl"), winsEl = document.getElementById("winsEl");
+    const statusEl = document.getElementById("status"), raceBtn = document.getElementById("raceBtn");
+
+    let coins = Number(localStorage.getItem("duckCoins") || 1000);
+    let wins = Number(localStorage.getItem("duckWins") || 0);
+    if (coins <= 0) coins = 500;
+    coinsEl.textContent = coins; winsEl.textContent = wins;
+
+    let selectedDuck = 0, betAmount = 50, racing = false, animId = null;
+    const duckEls = new Array(), laneEls = new Array(), positions = new Array();
+
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+
+    function playSound(type) {
+      if (!audioCtx) audioCtx = new AudioCtx();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      const now = audioCtx.currentTime;
+      if (type === "quack") {
+        osc.type = "sawtooth"; osc.frequency.setValueAtTime(340, now); osc.frequency.exponentialRampToValueAtTime(190, now + 0.14);
+        gain.gain.setValueAtTime(0.18, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+        osc.start(now); osc.stop(now + 0.14);
+      } else if (type === "win") {
+        osc.type = "triangle"; osc.frequency.setValueAtTime(523, now); osc.frequency.setValueAtTime(659, now + 0.1); osc.frequency.setValueAtTime(784, now + 0.2);
+        gain.gain.setValueAtTime(0.25, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.45);
+        osc.start(now); osc.stop(now + 0.45);
+      } else if (type === "lose") {
+        osc.type = "sawtooth"; osc.frequency.setValueAtTime(180, now); osc.frequency.linearRampToValueAtTime(110, now + 0.3);
+        gain.gain.setValueAtTime(0.18, now); gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+        osc.start(now); osc.stop(now + 0.3);
+      }
+    }
+
+    DUCKS.forEach((d, idx) => {
+      const lane = document.createElement("div");
+      lane.className = "lane" + (idx === 0 ? " picked" : "");
+      lane.innerHTML = '<span class="lane-num">' + (idx + 1) + '</span>';
+
+      const duck = document.createElement("div");
+      duck.className = "duck";
+      duck.innerHTML = '<span class="duck-tag" style="background:' + d.color + ';">' + d.name + '</span><span class="duck-emoji">🦆</span>';
+      lane.appendChild(duck);
+      trackEl.appendChild(lane);
+      laneEls.push(lane); duckEls.push(duck);
+
+      const btn = document.createElement("button");
+      btn.className = "pick-btn" + (idx === 0 ? " active" : "");
+      btn.innerHTML = '<span style="color:' + d.color + ';">●</span> #' + (idx + 1) + ' ' + d.name;
+      btn.addEventListener("click", () => {
+        if (racing) return;
+        selectedDuck = idx;
+        document.querySelectorAll(".pick-btn").forEach((b, i) => b.classList.toggle("active", i === idx));
+        laneEls.forEach((l, i) => l.classList.toggle("picked", i === idx));
+      });
+      duckGrid.appendChild(btn);
+    });
+
+    document.querySelectorAll(".chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        if (racing) return;
+        betAmount = Number(chip.dataset.bet);
+        document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+        chip.classList.add("active");
+      });
+    });
+
+    function startRace() {
+      if (racing) return;
+      if (coins < betAmount) {
+        statusEl.textContent = "Not enough coins! Pick a smaller bet.";
+        return;
+      }
+
+      coins -= betAmount;
+      coinsEl.textContent = coins;
+      localStorage.setItem("duckCoins", coins);
+
+      racing = true;
+      raceBtn.disabled = true;
+      trackEl.classList.add("racing");
+      statusEl.textContent = "They're off! Go #" + (selectedDuck + 1) + " " + DUCKS[selectedDuck].name + "!";
+      playSound("quack");
+
+      for (let i = 0; i < 6; i++) {
+        positions[i] = 28;
+        duckEls[i].style.left = "28px";
+      }
+
+      const baseSpeeds = DUCKS.map(() => 1.45 + Math.random() * 0.45);
+      let lastTime = performance.now();
+
+      function step(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        const finishX = trackEl.clientWidth - 95;
+        let winner = -1;
+
+        for (let i = 0; i < 6; i++) {
+          const burst = Math.random() < 0.06 ? (1.8 + Math.random() * 2.2) : (0.5 + Math.random() * 1.3);
+          positions[i] += (baseSpeeds[i] * burst) * 58 * dt;
+          duckEls[i].style.left = positions[i] + "px";
+          if (positions[i] >= finishX && winner === -1) winner = i;
+        }
+
+        if (winner !== -1) {
+          finishRace(winner);
+        } else {
+          animId = requestAnimationFrame(step);
+        }
+      }
+      animId = requestAnimationFrame(step);
+    }
+
+    function finishRace(winnerIdx) {
+      racing = false;
+      trackEl.classList.remove("racing");
+      raceBtn.disabled = false;
+      raceBtn.textContent = "Race Again!";
+
+      const winDuck = DUCKS[winnerIdx];
+      if (winnerIdx === selectedDuck) {
+        const prize = betAmount * 4;
+        coins += prize;
+        wins++;
+        coinsEl.textContent = coins;
+        winsEl.textContent = wins;
+        localStorage.setItem("duckCoins", coins);
+        localStorage.setItem("duckWins", wins);
+        statusEl.textContent = "🏆 #" + (winnerIdx + 1) + " " + winDuck.name + " WON! You earned +" + prize + " coins!";
+        playSound("win");
+      } else {
+        if (coins <= 0) {
+          coins = 500;
+          coinsEl.textContent = coins;
+          localStorage.setItem("duckCoins", coins);
+          statusEl.textContent = "#" + (winnerIdx + 1) + " " + winDuck.name + " won! Out of coins—500 free coins added!";
+        } else {
+          statusEl.textContent = "#" + (winnerIdx + 1) + " " + winDuck.name + " won! Better luck next race.";
+        }
+        playSound("lose");
+      }
+    }
+  </script>
+</body>
+</html>
