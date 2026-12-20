@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hi-Lo Streak — Mini Arcade</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: radial-gradient(circle at top, #311042 0%, #090d16 100%); color: #f8fafc; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 14px; user-select: none; }
+    .back-btn { position: fixed; top: 14px; left: 14px; background: #1e293b; color: #f8fafc; text-decoration: none; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569; font-size: 0.9rem; font-weight: 700; }
+    h1 { font-size: 1.8rem; margin-bottom: 8px; background: linear-gradient(90deg, #fde047, #e879f9); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .hud { display: flex; gap: 16px; background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; padding: 6px 18px; border-radius: 999px; font-weight: 700; margin-bottom: 12px; font-size: 0.95rem; }
+    .hud span { color: #fde047; }
+    #status { font-size: 1rem; font-weight: 700; color: #e2e8f0; margin-bottom: 14px; text-align: center; }
+    .card { width: 126px; height: 176px; background: #ffffff; color: #0f172a; border-radius: 16px; border: 4px solid #fde047; box-shadow: 0 14px 30px rgba(0,0,0,0.6); display: flex; flex-direction: column; justify-content: space-between; padding: 10px 14px; font-weight: 900; margin-bottom: 18px; }
+    .card.red { color: #dc2626; }
+    .c-top { font-size: 1.4rem; }
+    .c-mid { font-size: 3rem; text-align: center; }
+    .c-bot { font-size: 1.4rem; text-align: right; transform: rotate(180deg); }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+    button { border: none; padding: 11px 22px; border-radius: 10px; font-size: 1rem; font-weight: 800; color: #fff; cursor: pointer; }
+    .btn-hi { background: #22c55e; }
+    .btn-lo { background: #ef4444; }
+    .btn-cash { background: #eab308; color: #0f172a; }
+    button:disabled { background: #475569 !important; color: #94a3b8; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-btn">← Arcade</a>
+  <h1>Hi-Lo Streak</h1>
+  <div class="hud">
+    <div>Coins: <span id="coinsEl">1000</span> 🪙</div>
+    <div>Pot: <span id="potEl">100</span></div>
+    <div>Streak: <span id="streakEl">0</span></div>
+  </div>
+  <div id="status">Will the next card be Higher or Lower?</div>
+  <div class="card" id="cardEl"></div>
+  <div class="row">
+    <button class="btn-hi" id="hiBtn" onclick="guess('hi')">▲ Higher</button>
+    <button class="btn-lo" id="loBtn" onclick="guess('lo')">▼ Lower</button>
+    <button class="btn-cash" id="cashBtn" onclick="cashOut()" disabled>Cash Out</button>
+  </div>
+  <script>
+    const SUITS = ["♠", "♥", "♦", "♣"], LABELS = ["", "", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
+    const coinsEl = document.getElementById("coinsEl"), potEl = document.getElementById("potEl"), streakEl = document.getElementById("streakEl");
+    const statusEl = document.getElementById("status"), cardEl = document.getElementById("cardEl"), cashBtn = document.getElementById("cashBtn");
+
+    let coins = Number(localStorage.getItem("duckCoins") || 1000);
+    if (coins <= 0) coins = 500;
+    let pot = 100, streak = 0, current = drawCard();
+    updateUI();
+
+    function drawCard() {
+      return { val: Math.floor(Math.random() * 13) + 2, suit: SUITS[Math.floor(Math.random() * 4)] };
+    }
+
+    function updateUI() {
+      coinsEl.textContent = coins; potEl.textContent = pot; streakEl.textContent = streak;
+      localStorage.setItem("duckCoins", coins);
+      const isRed = current.suit === "♥" || current.suit === "♦";
+      cardEl.className = "card" + (isRed ? " red" : "");
+      const lbl = LABELS[current.val];
+      cardEl.innerHTML = '<div class="c-top">' + lbl + '</div><div class="c-mid">' + current.suit + '</div><div class="c-bot">' + lbl + '</div>';
+      cashBtn.disabled = streak === 0;
+    }
+
+    function guess(dir) {
+      if (streak === 0) {
+        if (coins < 100) { statusEl.textContent = "Not enough coins!"; return; }
+        coins -= 100; pot = 100;
+      }
+      const next = drawCard();
+      const won = (dir === "hi" && next.val > current.val) || (dir === "lo" && next.val < current.val);
+      const tie = next.val === current.val;
+      current = next;
+
+      if (tie) { statusEl.textContent = "Tie card! Pot stays at " + pot + "."; }
+      else if (won) {
+        streak++; pot = Math.floor(pot * 1.5);
+        statusEl.textContent = "🔥 Correct! Pot grew to " + pot + " coins!";
+      } else {
+        streak = 0; pot = 100;
+        if (coins <= 0) { coins = 500; statusEl.textContent = "💥 Wrong! Out of coins—500 free coins added!"; }
+        else { statusEl.textContent = "💥 Wrong! Streak lost."; }
+      }
+      updateUI();
+    }
+
+    function cashOut() {
+      if (streak === 0) return;
+      coins += pot;
+      statusEl.textContent = "💰 Cashed out +" + pot + " coins!";
+      pot = 100; streak = 0;
+      updateUI();
+    }
+  </script>
+</body>
+</html>

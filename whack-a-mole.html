@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Whack-a-Mole — Mini Arcade</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: radial-gradient(circle at top, #3f2305 0%, #090d16 100%); color: #f8fafc; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 14px; user-select: none; }
+    .back-btn { position: fixed; top: 14px; left: 14px; background: #1e293b; color: #f8fafc; text-decoration: none; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569; font-size: 0.9rem; font-weight: 700; }
+    h1 { font-size: 1.8rem; margin-bottom: 8px; background: linear-gradient(90deg, #fde047, #fb923c); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .hud { display: flex; gap: 16px; background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; padding: 6px 18px; border-radius: 999px; font-weight: 700; margin-bottom: 14px; font-size: 0.95rem; }
+    .hud span { color: #fde047; }
+    .lawn { display: grid; grid-template-columns: repeat(3, 96px); gap: 12px; background: #14532d; padding: 16px; border-radius: 20px; border: 4px solid #22c55e; margin-bottom: 16px; }
+    .hole { width: 96px; height: 96px; background: radial-gradient(circle, #090d16 55%, #451a03 100%); border-radius: 50%; border: 3px solid #78350f; display: flex; align-items: center; justify-content: center; font-size: 2.7rem; cursor: pointer; transition: transform 0.08s; }
+    .hole:active { transform: scale(0.92); }
+    button { background: #eab308; color: #0f172a; border: none; padding: 11px 26px; font-size: 1rem; font-weight: 800; border-radius: 10px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-btn">← Arcade</a>
+  <h1>Whack-a-Mole</h1>
+  <div class="hud">
+    <div>Score: <span id="scoreEl">0</span></div>
+    <div>Time: <span id="timeEl">30</span>s</div>
+    <div>Best: <span id="bestEl">0</span></div>
+  </div>
+  <div class="lawn" id="lawn"></div>
+  <button id="startBtn" onclick="start()">Start 30s Round</button>
+  <script>
+    const lawn = document.getElementById("lawn"), scoreEl = document.getElementById("scoreEl");
+    const timeEl = document.getElementById("timeEl"), bestEl = document.getElementById("bestEl"), startBtn = document.getElementById("startBtn");
+    let best = Number(localStorage.getItem("moleBest") || 0);
+    bestEl.textContent = best;
+
+    const holes = new Array();
+    let score = 0, timeLeft = 30, activeIdx = -1, isBomb = false, running = false, popTimer = null, clockTimer = null;
+
+    for (let i = 0; i < 9; i++) {
+      const h = document.createElement("div");
+      h.className = "hole";
+      h.addEventListener("pointerdown", () => whack(i));
+      lawn.appendChild(h);
+      holes.push(h);
+    }
+
+    function pop() {
+      if (!running) return;
+      holes.forEach(h => h.textContent = "");
+      activeIdx = Math.floor(Math.random() * 9);
+      isBomb = Math.random() < 0.22;
+      holes[activeIdx].textContent = isBomb ? "💣" : "🐹";
+      const delay = Math.max(420, 880 - score * 12);
+      popTimer = setTimeout(pop, delay);
+    }
+
+    function whack(idx) {
+      if (!running || idx !== activeIdx) return;
+      holes[idx].textContent = isBomb ? "💥" : "⭐";
+      activeIdx = -1;
+      if (isBomb) { score = Math.max(0, score - 3); }
+      else {
+        score++;
+        if (score > best) { best = score; localStorage.setItem("moleBest", best); bestEl.textContent = best; }
+      }
+      scoreEl.textContent = score;
+    }
+
+    function start() {
+      score = 0; timeLeft = 30; running = true;
+      scoreEl.textContent = 0; timeEl.textContent = 30;
+      startBtn.disabled = true; startBtn.textContent = "Whack 🐹 — Avoid 💣!";
+      clearTimeout(popTimer); clearInterval(clockTimer);
+      pop();
+      clockTimer = setInterval(() => {
+        timeLeft--; timeEl.textContent = timeLeft;
+        if (timeLeft <= 0) {
+          running = false; clearTimeout(popTimer); clearInterval(clockTimer);
+          holes.forEach(h => h.textContent = "");
+          startBtn.disabled = false; startBtn.textContent = "Play Again";
+        }
+      }, 1000);
+    }
+  </script>
+</body>
+</html>

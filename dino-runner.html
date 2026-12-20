@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dino Runner — Mini Arcade</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: radial-gradient(circle at top, #1e293b 0%, #090d16 100%); color: #f8fafc; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 14px; user-select: none; overflow: hidden; }
+    .back-btn { position: fixed; top: 14px; left: 14px; background: #1e293b; color: #f8fafc; text-decoration: none; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569; font-size: 0.9rem; font-weight: 700; }
+    h1 { font-size: 1.8rem; margin-bottom: 8px; background: linear-gradient(90deg, #4ade80, #fde047); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .hud { display: flex; gap: 18px; background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; padding: 6px 18px; border-radius: 999px; font-weight: 700; margin-bottom: 12px; font-size: 0.95rem; }
+    .hud span { color: #4ade80; }
+    canvas { background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%); border: 4px solid #22c55e; border-radius: 14px; box-shadow: 0 0 28px rgba(34, 197, 94, 0.3); max-width: 100%; cursor: pointer; }
+    .hint { margin-top: 10px; color: #94a3b8; font-size: 0.88rem; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-btn">← Arcade</a>
+  <h1>Dino Runner</h1>
+  <div class="hud">
+    <div>Score: <span id="scoreEl">0</span></div>
+    <div>Best: <span id="bestEl">0</span></div>
+  </div>
+  <canvas id="game" width="520" height="220"></canvas>
+  <div class="hint">Tap, Click, or Press Space / Up Arrow to Jump</div>
+  <script>
+    const canvas = document.getElementById("game"), ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("scoreEl"), bestEl = document.getElementById("bestEl");
+    let best = Number(localStorage.getItem("dinoBest") || 0);
+    bestEl.textContent = best;
+
+    let dino, obstacles, speed, score, spawnTimer, alive, lastTime;
+
+    function reset() {
+      dino = { x: 54, y: 150, w: 30, h: 34, vy: 0, grounded: true };
+      obstacles = new Array(); speed = 290; score = 0; spawnTimer = 0; alive = true;
+      scoreEl.textContent = 0;
+    }
+
+    function jump() {
+      if (!alive) { reset(); return; }
+      if (dino.grounded) { dino.vy = -540; dino.grounded = false; }
+    }
+
+    canvas.addEventListener("pointerdown", jump);
+    window.addEventListener("keydown", e => {
+      if (e.code === "Space" || e.code === "ArrowUp") { e.preventDefault(); jump(); }
+    });
+
+    function update(dt) {
+      if (!alive) return;
+      speed += 8 * dt;
+      score += 12 * dt;
+      const shown = Math.floor(score);
+      scoreEl.textContent = shown;
+      if (shown > best) { best = shown; localStorage.setItem("dinoBest", best); bestEl.textContent = best; }
+
+      dino.vy += 1550 * dt;
+      dino.y += dino.vy * dt;
+      if (dino.y >= 150) { dino.y = 150; dino.vy = 0; dino.grounded = true; }
+
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        const isBird = score > 150 && Math.random() < 0.3;
+        obstacles.push({
+          x: canvas.width + 20,
+          y: isBird ? 116 : 154,
+          w: isBird ? 30 : 20 + Math.random() * 14,
+          h: isBird ? 20 : 30,
+          bird: isBird
+        });
+        spawnTimer = Math.max(0.68, 1.35 - speed * 0.0012) + Math.random() * 0.45;
+      }
+
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const o = obstacles[i];
+        o.x -= speed * dt;
+        if (dino.x + 6 < o.x + o.w - 4 && dino.x + dino.w - 6 > o.x + 4 && dino.y + 4 < o.y + o.h && dino.y + dino.h - 4 > o.y) {
+          alive = false;
+        }
+        if (o.x + o.w < 0) obstacles.splice(i, 1);
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#334155"; ctx.fillRect(0, 184, canvas.width, 36);
+      ctx.fillStyle = "#22c55e"; ctx.fillRect(0, 184, canvas.width, 4);
+
+      // Dino
+      ctx.fillStyle = "#4ade80";
+      ctx.fillRect(dino.x, dino.y, dino.w, dino.h);
+      ctx.fillStyle = "#0f172a"; ctx.fillRect(dino.x + 20, dino.y + 6, 4, 4);
+
+      // Obstacles
+      obstacles.forEach(o => {
+        ctx.fillStyle = o.bird ? "#38bdf8" : "#f43f5e";
+        ctx.fillRect(o.x, o.y, o.w, o.h);
+      });
+
+      if (!alive) {
+        ctx.fillStyle = "rgba(2, 6, 23, 0.78)"; ctx.fillRect(120, 50, 280, 95);
+        ctx.fillStyle = "#fff"; ctx.font = "bold 22px system-ui"; ctx.textAlign = "center";
+        ctx.fillText("GAME OVER", 260, 90);
+        ctx.fillStyle = "#fde047"; ctx.font = "600 14px system-ui";
+        ctx.fillText("Tap or Press Space to Run Again", 260, 120);
+      }
+    }
+
+    function loop(now) {
+      const dt = Math.min((now - (lastTime || now)) / 1000, 0.05);
+      lastTime = now;
+      update(dt); draw();
+      requestAnimationFrame(loop);
+    }
+    reset(); requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
