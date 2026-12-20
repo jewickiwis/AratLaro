@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reflex Tap — Mini Arcade</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: radial-gradient(circle at top, #431407 0%, #090d16 100%); color: #f8fafc; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 14px; user-select: none; }
+    .back-btn { position: fixed; top: 14px; left: 14px; background: #1e293b; color: #f8fafc; text-decoration: none; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569; font-size: 0.9rem; font-weight: 700; }
+    h1 { font-size: 1.8rem; margin-bottom: 8px; background: linear-gradient(90deg, #fb923c, #fde047); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .hud { display: flex; gap: 16px; background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; padding: 6px 18px; border-radius: 999px; font-weight: 700; margin-bottom: 14px; font-size: 0.95rem; }
+    .hud span { color: #fb923c; }
+    .arena { position: relative; width: 340px; height: 380px; background: #0f172a; border: 3px solid #f97316; border-radius: 18px; overflow: hidden; box-shadow: 0 0 28px rgba(249, 115, 22, 0.3); margin-bottom: 14px; }
+    .target { position: absolute; width: 52px; height: 52px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, #fde047, #f97316); border: 3px solid #fff; box-shadow: 0 0 16px #f97316; cursor: pointer; transform: translate(-50%, -50%); transition: transform 0.08s; }
+    .target:active { transform: translate(-50%, -50%) scale(0.85); }
+    button { background: #f97316; color: #fff; border: none; padding: 11px 26px; font-size: 1rem; font-weight: 800; border-radius: 10px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-btn">← Arcade</a>
+  <h1>Reflex Tap</h1>
+  <div class="hud">
+    <div>Score: <span id="scoreEl">0</span></div>
+    <div>Time: <span id="timeEl">20</span>s</div>
+    <div>Best: <span id="bestEl">0</span></div>
+  </div>
+  <div class="arena" id="arena"></div>
+  <button id="startBtn" onclick="startGame()">Start 20s Sprint</button>
+  <script>
+    const arena = document.getElementById("arena"), scoreEl = document.getElementById("scoreEl");
+    const timeEl = document.getElementById("timeEl"), bestEl = document.getElementById("bestEl"), startBtn = document.getElementById("startBtn");
+    let best = Number(localStorage.getItem("reflexBest") || 0);
+    bestEl.textContent = best;
+    let score = 0, timeLeft = 20, clock = null, active = false;
+
+    function spawnTarget() {
+      arena.innerHTML = "";
+      if (!active) return;
+      const dot = document.createElement("div");
+      dot.className = "target";
+      dot.style.left = (36 + Math.random() * (arena.clientWidth - 72)) + "px";
+      dot.style.top = (36 + Math.random() * (arena.clientHeight - 72)) + "px";
+      dot.addEventListener("pointerdown", () => {
+        if (!active) return;
+        score++; scoreEl.textContent = score;
+        if (score > best) { best = score; localStorage.setItem("reflexBest", best); bestEl.textContent = best; }
+        spawnTarget();
+      });
+      arena.appendChild(dot);
+    }
+
+    function startGame() {
+      score = 0; timeLeft = 20; active = true;
+      scoreEl.textContent = 0; timeEl.textContent = 20;
+      startBtn.disabled = true; startBtn.textContent = "Tap the Orbs!";
+      spawnTarget();
+      clearInterval(clock);
+      clock = setInterval(() => {
+        timeLeft--; timeEl.textContent = timeLeft;
+        if (timeLeft <= 0) {
+          clearInterval(clock); active = false; arena.innerHTML = "";
+          startBtn.disabled = false; startBtn.textContent = "Play Again";
+        }
+      }, 1000);
+    }
+  </script>
+</body>
+</html>
+

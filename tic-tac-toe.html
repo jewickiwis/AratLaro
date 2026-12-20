@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tic-Tac-Toe — Mini Arcade</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: radial-gradient(circle at top, #1e293b 0%, #090d16 100%); color: #f8fafc; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 14px; user-select: none; }
+    .back-btn { position: fixed; top: 14px; left: 14px; background: #1e293b; color: #f8fafc; text-decoration: none; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569; font-size: 0.9rem; font-weight: 700; }
+    h1 { font-size: 1.8rem; margin-bottom: 8px; background: linear-gradient(90deg, #38bdf8, #f43f5e); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    #status { font-size: 1.05rem; color: #cbd5e1; margin-bottom: 14px; font-weight: 600; }
+    .board { display: grid; grid-template-columns: repeat(3, 96px); gap: 10px; margin-bottom: 16px; }
+    .cell { width: 96px; height: 96px; background: #1e293b; border: 2px solid #475569; border-radius: 14px; display: flex; align-items: center; justify-content: center; font-size: 2.6rem; font-weight: 900; cursor: pointer; transition: transform 0.12s, border-color 0.2s; }
+    .cell:hover { border-color: #94a3b8; transform: scale(1.03); }
+    .cell.x { color: #38bdf8; }
+    .cell.o { color: #f43f5e; }
+    button { background: #3b82f6; color: white; border: none; padding: 10px 26px; font-size: 1rem; font-weight: 700; border-radius: 10px; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-btn">← Arcade</a>
+  <h1>Tic-Tac-Toe</h1>
+  <div id="status">Your Turn (X)</div>
+  <div class="board" id="board"></div>
+  <button onclick="reset()">New Match</button>
+  <script>
+    const WINS = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+    const boardEl = document.getElementById("board"), statusEl = document.getElementById("status");
+    let cells, over;
+
+    function checkWin(p) {
+      return WINS.some(w => w.every(i => cells[i] === p));
+    }
+
+    function aiMove() {
+      if (over) return;
+      const empty = cells.map((v, i) => v === "" ? i : null).filter(v => v !== null);
+      if (!empty.length) return;
+      // Try winning or blocking move first
+      for (const p of ["O", "X"]) {
+        for (const idx of empty) {
+          cells[idx] = p;
+          const win = checkWin(p);
+          cells[idx] = "";
+          if (win) { playAt(idx, "O"); return; }
+        }
+      }
+      playAt(empty.includes(4) ? 4 : empty[Math.floor(Math.random() * empty.length)], "O");
+    }
+
+    function playAt(idx, player) {
+      cells[idx] = player;
+      render();
+      if (checkWin(player)) { statusEl.textContent = player === "X" ? "You Win! 🎉" : "AI Wins! 🤖"; over = true; }
+      else if (!cells.includes("")) { statusEl.textContent = "Draw Game!"; over = true; }
+      else if (player === "X") { statusEl.textContent = "AI Thinking..."; setTimeout(aiMove, 260); }
+      else { statusEl.textContent = "Your Turn (X)"; }
+    }
+
+    function render() {
+      boardEl.innerHTML = "";
+      cells.forEach((v, i) => {
+        const div = document.createElement("div");
+        div.className = "cell " + v.toLowerCase();
+        div.textContent = v;
+        div.addEventListener("click", () => { if (!over && v === "" && statusEl.textContent.includes("Your")) playAt(i, "X"); });
+        boardEl.appendChild(div);
+      });
+    }
+
+    function reset() { cells = ["","","","","","","","",""]; over = false; statusEl.textContent = "Your Turn (X)"; render(); }
+    reset();
+  </script>
+</body>
+</html>
+

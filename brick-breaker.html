@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Brick Breaker — Mini Arcade</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: radial-gradient(circle at top, #4c0519 0%, #090d16 100%); color: #f8fafc; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 14px; user-select: none; overflow: hidden; }
+    .back-btn { position: fixed; top: 14px; left: 14px; background: #1e293b; color: #f8fafc; text-decoration: none; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569; font-size: 0.9rem; font-weight: 700; }
+    h1 { font-size: 1.8rem; margin-bottom: 8px; background: linear-gradient(90deg, #fb7185, #fde047); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .hud { display: flex; gap: 18px; background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; padding: 6px 18px; border-radius: 999px; font-weight: 700; margin-bottom: 12px; font-size: 0.95rem; }
+    .hud span { color: #fb7185; }
+    canvas { background: #090d16; border: 4px solid #e11d48; border-radius: 14px; box-shadow: 0 0 28px rgba(225, 29, 72, 0.35); max-width: 100%; touch-action: none; cursor: none; }
+    .hint { margin-top: 10px; color: #94a3b8; font-size: 0.88rem; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-btn">← Arcade</a>
+  <h1>Brick Breaker</h1>
+  <div class="hud">
+    <div>Score: <span id="scoreEl">0</span></div>
+    <div>Best: <span id="bestEl">0</span></div>
+  </div>
+  <canvas id="game" width="360" height="460"></canvas>
+  <div class="hint">Move Mouse, Touch, or Left/Right Arrows</div>
+  <script>
+    const canvas = document.getElementById("game"), ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("scoreEl"), bestEl = document.getElementById("bestEl");
+    let best = Number(localStorage.getItem("brickBest") || 0);
+    bestEl.textContent = best;
+    const COLORS = ["#f43f5e", "#fb923c", "#facc15", "#4ade80", "#38bdf8"];
+    let paddle, ball, bricks, score, state;
+
+    function buildBricks() {
+      bricks = new Array();
+      for (let r = 0; r < 5; r++) for (let c = 0; c < 6; c++) {
+        bricks.push({ x: 14 + c * 56, y: 42 + r * 24, w: 50, h: 16, color: COLORS[r], alive: true });
+      }
+    }
+
+    function reset() {
+      paddle = { x: 140, w: 80, h: 12 };
+      ball = { x: 180, y: 390, r: 7, vx: 3.1, vy: -3.4 };
+      score = 0; state = "playing"; scoreEl.textContent = 0;
+      buildBricks();
+    }
+
+    function movePaddle(clientX) {
+      const rect = canvas.getBoundingClientRect();
+      const x = (clientX - rect.left) * (canvas.width / rect.width);
+      paddle.x = Math.max(0, Math.min(canvas.width - paddle.w, x - paddle.w / 2));
+    }
+
+    canvas.addEventListener("mousemove", e => movePaddle(e.clientX));
+    canvas.addEventListener("touchmove", e => { e.preventDefault(); movePaddle(e.touches[0].clientX); });
+    canvas.addEventListener("click", () => { if (state !== "playing") reset(); });
+
+    let keys = {};
+    window.addEventListener("keydown", e => { keys[e.key] = true; if (e.code === "Space" && state !== "playing") reset(); });
+    window.addEventListener("keyup", e => { keys[e.key] = false; });
+
+    function update() {
+      if (state !== "playing") return;
+      if (keys["ArrowLeft"] || keys["a"]) paddle.x = Math.max(0, paddle.x - 6);
+      if (keys["ArrowRight"] || keys["d"]) paddle.x = Math.min(canvas.width - paddle.w, paddle.x + 6);
+
+      ball.x += ball.vx; ball.y += ball.vy;
+      if (ball.x - ball.r < 0 || ball.x + ball.r > canvas.width) ball.vx *= -1;
+      if (ball.y - ball.r < 0) ball.vy *= -1;
+
+      if (ball.vy > 0 && ball.y + ball.r >= 420 && ball.y - ball.r <= 432 && ball.x >= paddle.x && ball.x <= paddle.x + paddle.w) {
+        const hit = (ball.x - (paddle.x + paddle.w / 2)) / (paddle.w / 2);
+        ball.vx = hit * 4.4;
+        ball.vy = -Math.abs(ball.vy);
+      }
+
+      let left = 0;
+      bricks.forEach(b => {
+        if (!b.alive) return;
+        left++;
+        if (ball.x + ball.r > b.x && ball.x - ball.r < b.x + b.w && ball.y + ball.r > b.y && ball.y - ball.r < b.y + b.h) {
+          b.alive = false; left--; ball.vy *= -1;
+          score += 10; scoreEl.textContent = score;
+          if (score > best) { best = score; localStorage.setItem("brickBest", best); bestEl.textContent = best; }
+        }
+      });
+
+      if (left === 0) { buildBricks(); ball.vy = -Math.abs(ball.vy) * 1.08; }
+      if (ball.y - ball.r > canvas.height) state = "gameover";
+    }
+
+    function draw() {
+      ctx.fillStyle = "#090d16"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      bricks.forEach(b => {
+        if (!b.alive) return;
+        ctx.fillStyle = b.color; ctx.fillRect(b.x, b.y, b.w, b.h);
+      });
+      ctx.fillStyle = "#38bdf8"; ctx.fillRect(paddle.x, 420, paddle.w, paddle.h);
+      ctx.fillStyle = "#fde047"; ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
+      if (state !== "playing") {
+        ctx.fillStyle = "rgba(2, 6, 23, 0.8)"; ctx.fillRect(40, 180, 280, 100);
+        ctx.fillStyle = "#fff"; ctx.font = "bold 22px system-ui"; ctx.textAlign = "center";
+        ctx.fillText("GAME OVER", 180, 222);
+        ctx.fillStyle = "#fb7185"; ctx.font = "600 14px system-ui";
+        ctx.fillText("Click or Press Space to Restart", 180, 252);
+      }
+    }
+
+    function loop() { update(); draw(); requestAnimationFrame(loop); }
+    reset(); loop();
+  </script>
+</body>
+</html>
+
