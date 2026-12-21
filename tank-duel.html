@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pocket Tank Duel — Mini Arcade</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: radial-gradient(circle at top, #0f172a 0%, #020617 100%); color: #f8fafc; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 14px; user-select: none; }
+    .back-btn { position: fixed; top: 14px; left: 14px; background: #1e293b; color: #f8fafc; text-decoration: none; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569; font-size: 0.9rem; font-weight: 700; }
+    h1 { font-size: 1.75rem; margin-bottom: 6px; background: linear-gradient(90deg, #38bdf8, #f43f5e); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .hud { display: flex; gap: 16px; background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; padding: 6px 18px; border-radius: 999px; font-weight: 800; margin-bottom: 8px; font-size: 0.9rem; }
+    canvas { background: linear-gradient(180deg, #090d16 0%, #1e293b 100%); border: 3px solid #475569; border-radius: 14px; max-width: 100%; margin-bottom: 10px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; background: rgba(15, 23, 42, 0.9); padding: 10px 16px; border-radius: 14px; border: 1px solid #334155; }
+    label { font-size: 0.82rem; font-weight: 700; color: #cbd5e1; display: flex; align-items: center; gap: 6px; }
+    button { background: #ef4444; color: #fff; border: none; padding: 9px 20px; border-radius: 9px; font-weight: 900; cursor: pointer; }
+    button:disabled { background: #475569; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-btn">← Arcade</a>
+  <h1>Pocket Tank Duel</h1>
+  <div class="hud">
+    <div style="color:#38bdf8;">You HP: <span id="hp1">100</span></div>
+    <div>Wind: <span id="windEl" style="color:#fde047;">0</span></div>
+    <div style="color:#f43f5e;">AI HP: <span id="hp2">100</span></div>
+  </div>
+  <canvas id="cv" width="520" height="280"></canvas>
+  <div class="controls">
+    <label>Angle: <input type="range" id="angIn" min="15" max="85" value="45" /><span id="angVal">45°</span></label>
+    <label>Power: <input type="range" id="pwrIn" min="30" max="100" value="65" /><span id="pwrVal">65</span></label>
+    <button id="fireBtn" onclick="fire(0)">🔥 FIRE</button>
+  </div>
+  <script>
+    const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+    const hp1El = document.getElementById("hp1"), hp2El = document.getElementById("hp2"), windEl = document.getElementById("windEl");
+    const angIn = document.getElementById("angIn"), pwrIn = document.getElementById("pwrIn");
+    const angVal = document.getElementById("angVal"), pwrVal = document.getElementById("pwrVal"), fireBtn = document.getElementById("fireBtn");
+
+    angIn.oninput = () => angVal.textContent = angIn.value + "°";
+    pwrIn.oninput = () => pwrVal.textContent = pwrIn.value;
+
+    let terrain = new Array(), tanks = new Array(), shell = null, wind = 0, turn = 0;
+
+    function init() {
+      terrain = Array.from({ length: 520 }, (_, x) => 195 + Math.sin(x * 0.014) * 32 + Math.cos(x * 0.03) * 14);
+      tanks = [
+        { x: 65, hp: 100, color: "#38bdf8" },
+        { x: 455, hp: 100, color: "#f43f5e" }
+      ];
+      turn = 0; shell = null; rollWind(); updateUI();
+    }
+
+    function rollWind() {
+      wind = Math.floor(Math.random() * 11) - 5;
+      windEl.textContent = (wind > 0 ? "→ " + wind : wind < 0 ? "← " + Math.abs(wind) : "0");
+    }
+
+    function updateUI() {
+      hp1El.textContent = Math.max(0, tanks[0].hp);
+      hp2El.textContent = Math.max(0, tanks[1].hp);
+      fireBtn.disabled = turn !== 0 || shell !== null;
+    }
+
+    function fire(who) {
+      if (shell) return;
+      const t = tanks[who];
+      const deg = who === 0 ? Number(angIn.value) : (120 + Math.random() * 35);
+      const pwr = who === 0 ? Number(pwrIn.value) : (52 + Math.random() * 34);
+      const rad = (deg * Math.PI) / 180;
+      const speed = pwr * 0.13;
+      shell = { x: t.x, y: terrain[t.x] - 14, vx: Math.cos(rad) * speed, vy: -Math.sin(rad) * speed };
+      updateUI();
+    }
+
+    function explode(ex, ey) {
+      // Crater terrain
+      for (let x = Math.max(0, Math.floor(ex - 26)); x < Math.min(520, Math.ceil(ex + 26)); x++) {
+        const dx = x - ex;
+        const depth = Math.sqrt(Math.max(0, 676 - dx * dx)) * 0.65;
+        terrain[x] = Math.min(275, terrain[x] + depth);
+      }
+      // Damage tanks
+      tanks.forEach(t => {
+        const dist = Math.hypot(t.x - ex, terrain[t.x] - ey);
+        if (dist < 42) t.hp = Math.max(0, t.hp - Math.round((42 - dist) * 1.1));
+      });
+      shell = null;
+      if (tanks[0].hp <= 0 || tanks[1].hp <= 0) {
+        updateUI();
+        setTimeout(() => { alert(tanks[0].hp > 0 ? "🏆 You Destroyed the AI Tank!" : "💥 AI Tank Wins!"); init(); }, 200);
+        return;
+      }
+      turn = 1 - turn; rollWind(); updateUI();
+      if (turn === 1) setTimeout(() => fire(1), 650);
+    }
+
+    function loop() {
+      if (shell) {
+        shell.vx += wind * 0.008;
+        shell.vy += 0.18;
+        shell.x += shell.vx; shell.y += shell.vy;
+        const ix = Math.floor(shell.x);
+        if (ix < 0 || ix >= 520 || shell.y > 280) { shell = null; turn = 1 - turn; rollWind(); updateUI(); if (turn === 1) setTimeout(() => fire(1), 650); }
+        else if (shell.y >= terrain[ix]) explode(shell.x, shell.y);
+      }
+
+      ctx.clearRect(0, 0, 520, 280);
+      ctx.fillStyle = "#15803d"; ctx.beginPath(); ctx.moveTo(0, 280);
+      for (let x = 0; x < 520; x++) ctx.lineTo(x, terrain[x]);
+      ctx.lineTo(520, 280); ctx.fill();
+
+      tanks.forEach(t => {
+        ctx.fillStyle = t.color;
+        ctx.fillRect(t.x - 12, terrain[t.x] - 12, 24, 12);
+      });
+      if (shell) { ctx.fillStyle = "#fde047"; ctx.beginPath(); ctx.arc(shell.x, shell.y, 4, 0, Math.PI * 2); ctx.fill(); }
+      requestAnimationFrame(loop);
+    }
+    init(); loop();
+  </script>
+</body>
+</html>

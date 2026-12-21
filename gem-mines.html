@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gem Mines — Mini Arcade</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: radial-gradient(circle at top, #064e3b 0%, #090d16 100%); color: #f8fafc; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 14px; user-select: none; }
+    .back-btn { position: fixed; top: 14px; left: 14px; background: #1e293b; color: #f8fafc; text-decoration: none; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569; font-size: 0.9rem; font-weight: 700; }
+    h1 { font-size: 1.8rem; margin-bottom: 8px; background: linear-gradient(90deg, #38bdf8, #4ade80); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .hud { display: flex; gap: 16px; background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; padding: 6px 18px; border-radius: 999px; font-weight: 800; margin-bottom: 8px; font-size: 0.92rem; }
+    .hud span { color: #fde047; }
+    #status { font-size: 0.95rem; font-weight: 700; color: #a7f3d0; margin-bottom: 10px; text-align: center; }
+    .grid { display: grid; grid-template-columns: repeat(5, 56px); gap: 8px; background: #0f172a; padding: 12px; border-radius: 18px; border: 3px solid #10b981; margin-bottom: 14px; }
+    .tile { width: 56px; height: 56px; background: #1e293b; border: 2px solid #334155; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.7rem; cursor: pointer; transition: transform 0.1s, background 0.15s; }
+    .tile:hover:not(.open) { border-color: #38bdf8; transform: translateY(-2px); }
+    .tile.gem { background: #064e3b; border-color: #34d399; }
+    .tile.bomb { background: #7f1d1d; border-color: #f43f5e; }
+    .panel { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+    .row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; align-items: center; }
+    .chip { background: #1e293b; color: #fde047; border: 1px solid #475569; border-radius: 8px; padding: 6px 10px; font-size: 0.84rem; font-weight: 800; cursor: pointer; }
+    .chip.active { background: #eab308; color: #0f172a; border-color: #fde047; }
+    .action-btn { background: #22c55e; color: #052e16; border: none; padding: 11px 26px; border-radius: 12px; font-size: 1rem; font-weight: 900; cursor: pointer; }
+    .action-btn.cash { background: #f59e0b; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-btn">← Arcade</a>
+  <h1>Gem Mines</h1>
+  <div class="hud">
+    <div>Coins: <span id="coinsEl">1000</span> 🪙</div>
+    <div>Multiplier: <span id="multEl">1.00</span>x</div>
+  </div>
+  <div id="status">Choose bet & mines count, then click Start!</div>
+  <div class="grid" id="grid"></div>
+  <div class="panel">
+    <div class="row">
+      <span style="font-size:0.8rem;color:#94a3b8;font-weight:700;">Bet:</span>
+      <button class="chip bet-chip active" data-bet="50">50</button>
+      <button class="chip bet-chip" data-bet="100">100</button>
+      <button class="chip bet-chip" data-bet="250">250</button>
+      <span style="font-size:0.8rem;color:#94a3b8;font-weight:700;margin-left:6px;">Mines:</span>
+      <button class="chip mine-chip active" data-mines="3">3 💣</button>
+      <button class="chip mine-chip" data-mines="5">5 💣</button>
+      <button class="chip mine-chip" data-mines="10">10 💣</button>
+    </div>
+    <button class="action-btn" id="mainBtn" onclick="handleMain()">Start Round</button>
+  </div>
+  <script>
+    const gridEl = document.getElementById("grid"), coinsEl = document.getElementById("coinsEl");
+    const multEl = document.getElementById("multEl"), statusEl = document.getElementById("status"), mainBtn = document.getElementById("mainBtn");
+
+    let coins = Number(localStorage.getItem("duckCoins") || 1000);
+    if (coins <= 0) coins = 500;
+    coinsEl.textContent = coins;
+
+    let bet = 50, mineCount = 3, active = false, bombs = new Set(), opened = new Set(), currentMult = 1.0;
+
+    document.querySelectorAll(".bet-chip").forEach(b => b.addEventListener("click", () => {
+      if (active) return;
+      bet = Number(b.dataset.bet);
+      document.querySelectorAll(".bet-chip").forEach(x => x.classList.remove("active"));
+      b.classList.add("active");
+    }));
+
+    document.querySelectorAll(".mine-chip").forEach(m => m.addEventListener("click", () => {
+      if (active) return;
+      mineCount = Number(m.dataset.mines);
+      document.querySelectorAll(".mine-chip").forEach(x => x.classList.remove("active"));
+      m.classList.add("active");
+    }));
+
+    function render(revealAll) {
+      gridEl.innerHTML = "";
+      for (let i = 0; i < 25; i++) {
+        const div = document.createElement("div");
+        const isOpen = opened.has(i) || revealAll;
+        const isBomb = bombs.has(i);
+        div.className = "tile" + (isOpen ? (isBomb ? " open bomb" : " open gem") : "");
+        if (isOpen) div.textContent = isBomb ? "💣" : "💎";
+        div.addEventListener("click", () => pickTile(i));
+        gridEl.appendChild(div);
+      }
+    }
+
+    function handleMain() {
+      if (!active) {
+        if (coins < bet) { coins = 500; statusEl.textContent = "500 free coins added!"; }
+        coins -= bet; coinsEl.textContent = coins; localStorage.setItem("duckCoins", coins);
+        bombs = new Set(); opened = new Set(); currentMult = 1.0; active = true;
+        while (bombs.size < mineCount) bombs.add(Math.floor(Math.random() * 25));
+        multEl.textContent = "1.00";
+        mainBtn.classList.add("cash"); mainBtn.textContent = "Cash Out (" + bet + ")";
+        statusEl.textContent = "Uncover safe 💎 diamonds!";
+        render(false);
+      } else {
+        const payout = Math.floor(bet * currentMult);
+        coins += payout; coinsEl.textContent = coins; localStorage.setItem("duckCoins", coins);
+        active = false;
+        mainBtn.classList.remove("cash"); mainBtn.textContent = "Play Again";
+        statusEl.textContent = "💰 Cashed out +" + payout + " coins (" + currentMult.toFixed(2) + "x)!";
+        render(true);
+      }
+    }
+
+    function pickTile(idx) {
+      if (!active || opened.has(idx)) return;
+      opened.add(idx);
+      if (bombs.has(idx)) {
+        active = false;
+        mainBtn.classList.remove("cash"); mainBtn.textContent = "Try Again";
+        statusEl.textContent = "💥 BOOM! You hit a mine!";
+        render(true);
+        return;
+      }
+      const safeTotal = 25 - mineCount;
+      const stepFactor = 25 / (25 - mineCount - (opened.size - 1));
+      currentMult = Number((currentMult * stepFactor * 0.96).toFixed(2));
+      multEl.textContent = currentMult.toFixed(2);
+      mainBtn.textContent = "Cash Out (" + Math.floor(bet * currentMult) + ")";
+      render(false);
+      if (opened.size === safeTotal) handleMain();
+    }
+
+    render(false);
+  </script>
+</body>
+</html>

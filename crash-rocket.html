@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crash Rocket — Mini Arcade</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: radial-gradient(circle at top, #1e1b4b 0%, #090d16 100%); color: #f8fafc; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 14px; user-select: none; }
+    .back-btn { position: fixed; top: 14px; left: 14px; background: #1e293b; color: #f8fafc; text-decoration: none; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569; font-size: 0.9rem; font-weight: 700; z-index: 20; }
+    h1 { font-size: 1.8rem; margin-bottom: 8px; background: linear-gradient(90deg, #38bdf8, #f43f5e); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .hud { display: flex; gap: 18px; background: rgba(15, 23, 42, 0.85); border: 1px solid #334155; padding: 6px 20px; border-radius: 999px; font-weight: 800; margin-bottom: 10px; font-size: 0.95rem; }
+    .hud span { color: #fde047; }
+    .screen { position: relative; width: 100%; max-width: 440px; height: 260px; background: #050814; border: 4px solid #38bdf8; border-radius: 18px; overflow: hidden; margin-bottom: 12px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .mult-display { position: relative; z-index: 2; font-size: 3.4rem; font-weight: 900; color: #4ade80; text-shadow: 0 4px 18px rgba(0, 0, 0, 0.9); }
+    .mult-display.crashed { color: #f43f5e; }
+    #status { position: relative; z-index: 2; font-size: 0.95rem; font-weight: 700; color: #cbd5e1; margin-top: 4px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; max-width: 440px; }
+    .chip { background: #1e293b; color: #fde047; border: 1px solid #475569; border-radius: 8px; padding: 7px 12px; font-size: 0.85rem; font-weight: 800; cursor: pointer; }
+    .chip.active { background: #eab308; color: #0f172a; border-color: #fde047; }
+    .main-btn { border: none; padding: 12px 28px; border-radius: 12px; font-size: 1rem; font-weight: 900; color: #fff; cursor: pointer; background: linear-gradient(135deg, #22c55e, #16a34a); box-shadow: 0 6px 18px rgba(34, 197, 94, 0.4); }
+    .main-btn.cashout { background: linear-gradient(135deg, #f59e0b, #ea580c); color: #0f172a; }
+    .history { display: flex; gap: 6px; margin-top: 12px; flex-wrap: wrap; justify-content: center; }
+    .hist-pill { font-size: 0.78rem; font-weight: 800; padding: 3px 9px; border-radius: 999px; background: #1e293b; color: #38bdf8; border: 1px solid #334155; }
+    .hist-pill.low { color: #f43f5e; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-btn">← Arcade</a>
+  <h1>Crash Rocket</h1>
+  <div class="hud">
+    <div>Coins: <span id="coinsEl">1000</span> 🪙</div>
+    <div>Best Cashout: <span id="bestEl">0.00</span>x</div>
+  </div>
+  <div class="screen">
+    <canvas id="cv" width="440" height="260"></canvas>
+    <div class="mult-display" id="multEl">1.00x</div>
+    <div id="status">Place your bet & launch!</div>
+  </div>
+  <div class="controls">
+    <button class="chip active" data-bet="50">50</button>
+    <button class="chip" data-bet="100">100</button>
+    <button class="chip" data-bet="250">250</button>
+    <button class="chip" data-bet="500">500</button>
+    <button class="main-btn" id="actionBtn" onclick="handleAction()">Launch 🚀</button>
+  </div>
+  <div class="history" id="histEl"></div>
+  <script>
+    const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+    const coinsEl = document.getElementById("coinsEl"), bestEl = document.getElementById("bestEl");
+    const multEl = document.getElementById("multEl"), statusEl = document.getElementById("status");
+    const actionBtn = document.getElementById("actionBtn"), histEl = document.getElementById("histEl");
+
+    let coins = Number(localStorage.getItem("duckCoins") || 1000);
+    let bestMult = Number(localStorage.getItem("crashBest") || 0);
+    if (coins <= 0) coins = 500;
+    coinsEl.textContent = coins; bestEl.textContent = bestMult.toFixed(2);
+
+    let bet = 50, flying = false, cashed = false, mult = 1.0, crashAt = 2.0, startTime = 0, animId = null;
+
+    document.querySelectorAll(".chip").forEach(c => c.addEventListener("click", () => {
+      if (flying) return;
+      bet = Number(c.dataset.bet);
+      document.querySelectorAll(".chip").forEach(x => x.classList.remove("active"));
+      c.classList.add("active");
+    }));
+
+    function rollCrashPoint() {
+      if (Math.random() < 0.06) return 1.00;
+      const r = Math.random();
+      return Math.min(50, Math.max(1.05, Number((0.96 / (1 - r)).toFixed(2))));
+    }
+
+    function handleAction() {
+      if (!flying) {
+        if (coins < bet) { coins = 500; statusEl.textContent = "500 free coins added!"; }
+        coins -= bet; coinsEl.textContent = coins; localStorage.setItem("duckCoins", coins);
+        flying = true; cashed = false; mult = 1.00;
+        crashAt = rollCrashPoint();
+        startTime = performance.now();
+        multEl.classList.remove("crashed");
+        actionBtn.classList.add("cashout");
+        actionBtn.textContent = "Cash Out (" + bet + ")";
+        statusEl.textContent = "Climbing... Cash out before it explodes!";
+        animId = requestAnimationFrame(loop);
+      } else if (!cashed) {
+        cashed = true;
+        const win = Math.floor(bet * mult);
+        coins += win; coinsEl.textContent = coins; localStorage.setItem("duckCoins", coins);
+        if (mult > bestMult) { bestMult = mult; localStorage.setItem("crashBest", bestMult); bestEl.textContent = bestMult.toFixed(2); }
+        actionBtn.disabled = true;
+        statusEl.textContent = "💰 Cashed out at " + mult.toFixed(2) + "x! +" + win + " coins!";
+      }
+    }
+
+    function loop(now) {
+      const elapsed = (now - startTime) / 1000;
+      mult = Number(Math.pow(Math.E, elapsed * 0.24).toFixed(2));
+
+      if (mult >= crashAt) {
+        mult = crashAt; flying = false;
+        multEl.textContent = mult.toFixed(2) + "x";
+        multEl.classList.add("crashed");
+        actionBtn.disabled = false; actionBtn.classList.remove("cashout"); actionBtn.textContent = "Launch 🚀";
+        if (!cashed) statusEl.textContent = "💥 CRASHED at " + crashAt.toFixed(2) + "x!";
+        addHist(crashAt); drawGraph(elapsed, true);
+        return;
+      }
+
+      multEl.textContent = mult.toFixed(2) + "x";
+      if (!cashed) actionBtn.textContent = "Cash Out (" + Math.floor(bet * mult) + ")";
+      drawGraph(elapsed, false);
+      animId = requestAnimationFrame(loop);
+    }
+
+    function drawGraph(t, crashed) {
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      const px = Math.min(390, 30 + t * 52);
+      const py = Math.max(36, 230 - Math.pow(t, 1.45) * 26);
+      ctx.strokeStyle = crashed ? "#f43f5e" : "#38bdf8";
+      ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(20, 240);
+      ctx.quadraticCurveTo(px * 0.6, 240, px, py); ctx.stroke();
+      ctx.font = "28px system-ui"; ctx.fillText(crashed ? "💥" : "🚀", px - 14, py + 10);
+    }
+
+    function addHist(val) {
+      const pill = document.createElement("span");
+      pill.className = "hist-pill" + (val < 2 ? " low" : "");
+      pill.textContent = val.toFixed(2) + "x";
+      histEl.prepend(pill);
+      if (histEl.children.length > 7) histEl.lastChild.remove();
+    }
+  </script>
+</body>
+</html>
