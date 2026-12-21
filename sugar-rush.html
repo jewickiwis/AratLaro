@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sugar Rush 7×7 — Mini Arcade</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: radial-gradient(circle at top, #9d174d 0%, #4c1d95 55%, #090d16 100%); color: #f8fafc; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100vh; padding: 14px; user-select: none; overflow-x: hidden; transition: background 0.5s; }
+    body.bonus-mode { background: radial-gradient(circle at top, #b45309 0%, #701a75 55%, #090d16 100%); }
+    .back-btn { position: fixed; top: 14px; left: 14px; background: #1e293b; color: #f8fafc; text-decoration: none; padding: 8px 14px; border-radius: 8px; border: 1px solid #475569; font-size: 0.9rem; font-weight: 700; z-index: 20; }
+    h1 { font-size: 1.8rem; margin-bottom: 6px; background: linear-gradient(90deg, #fde047, #f472b6, #38bdf8); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .hud { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; background: rgba(15, 23, 42, 0.85); border: 1px solid #f472b6; padding: 6px 18px; border-radius: 999px; font-weight: 800; margin-bottom: 8px; font-size: 0.9rem; }
+    .hud span { color: #fde047; }
+    #fsBanner { background: linear-gradient(90deg, #f59e0b, #ec4899); color: #fff; font-weight: 900; padding: 4px 16px; border-radius: 999px; font-size: 0.85rem; margin-bottom: 6px; box-shadow: 0 0 16px rgba(245, 158, 11, 0.6); }
+    #fsBanner.hidden { display: none; }
+    #status { font-size: 0.94rem; font-weight: 700; color: #fbcfe8; min-height: 24px; margin-bottom: 8px; text-align: center; }
+    .grid { display: grid; grid-template-columns: repeat(7, 44px); gap: 4px; background: rgba(15, 23, 42, 0.92); padding: 10px; border-radius: 18px; border: 4px solid #f472b6; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65), 0 0 26px rgba(244, 114, 182, 0.45); margin-bottom: 12px; overflow: hidden; }
+    body.bonus-mode .grid { border-color: #fde047; box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65), 0 0 32px rgba(253, 224, 71, 0.65); }
+    .cell { position: relative; width: 44px; height: 44px; background: rgba(255, 255, 255, 0.06); border-radius: 10px; display: flex; align-items: center; justify-content: center; border: 1px solid rgba(255, 255, 255, 0.1); overflow: hidden; }
+    .cell.marked { background: rgba(236, 72, 153, 0.3); border-color: #f472b6; }
+    .cell.hot { background: rgba(234, 179, 8, 0.38); border-color: #fde047; box-shadow: inset 0 0 10px rgba(253, 224, 71, 0.55); }
+    .cell.scatter { background: rgba(56, 189, 248, 0.25); border-color: #38bdf8; box-shadow: inset 0 0 12px rgba(56, 189, 248, 0.6); }
+    .sym { display: inline-block; font-size: 1.65rem; will-change: transform, opacity; }
+    @keyframes reelDrop {
+      0% { transform: translateY(var(--drop-from, -240px)) scaleY(1.12); opacity: 0; }
+      72% { transform: translateY(5px) scaleY(0.92); opacity: 1; }
+      88% { transform: translateY(-2px) scaleY(1.03); opacity: 1; }
+      100% { transform: translateY(0) scaleY(1); opacity: 1; }
+    }
+    @keyframes clusterWin {
+      0% { transform: scale(1); filter: brightness(1); }
+      45% { transform: scale(1.26) rotate(-6deg); filter: brightness(1.6) drop-shadow(0 0 8px #fde047); }
+      100% { transform: scale(0.1) rotate(12deg); opacity: 0; }
+    }
+    .sym.drop { animation: reelDrop 0.36s cubic-bezier(0.22, 1, 0.36, 1) backwards; animation-delay: var(--delay, 0ms); }
+    .sym.burst { animation: clusterWin 0.32s ease-in forwards; }
+    .cell.win-flash { background: rgba(253, 224, 71, 0.5) !important; border-color: #ffffff !important; }
+    .mult-tag { position: absolute; bottom: 1px; right: 2px; font-size: 0.62rem; font-weight: 900; background: #0f172a; color: #fde047; padding: 1px 4px; border-radius: 5px; border: 1px solid #fde047; line-height: 1.1; z-index: 2; }
+    .controls { display: flex; flex-direction: column; gap: 8px; align-items: center; max-width: 480px; }
+    .bet-row, .action-row { display: flex; flex-wrap: wrap; gap: 7px; justify-content: center; align-items: center; }
+    .chip { background: #1e293b; color: #fde047; border: 1px solid #475569; border-radius: 8px; padding: 6px 10px; font-size: 0.84rem; font-weight: 800; cursor: pointer; }
+    .chip.active { background: #eab308; color: #0f172a; border-color: #fde047; }
+    .spin-btn { background: linear-gradient(135deg, #ec4899, #a855f7); color: #fff; border: none; padding: 11px 22px; font-size: 0.98rem; font-weight: 900; border-radius: 12px; cursor: pointer; box-shadow: 0 6px 18px rgba(236, 72, 153, 0.45); }
+    .buy-btn { background: linear-gradient(135deg, #f59e0b, #d97706); color: #0f172a; border: none; padding: 11px 14px; font-size: 0.84rem; font-weight: 900; border-radius: 12px; cursor: pointer; }
+    .super-btn { background: linear-gradient(135deg, #06b6d4, #3b82f6); color: #fff; border: none; padding: 11px 14px; font-size: 0.84rem; font-weight: 900; border-radius: 12px; cursor: pointer; box-shadow: 0 6px 18px rgba(56, 189, 248, 0.4); }
+    button:disabled { background: #475569 !important; color: #94a3b8 !important; box-shadow: none; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <a href="index.html" class="back-btn">← Arcade</a>
+  <h1>Sugar Rush 7×7</h1>
+  <div class="hud">
+    <div>Coins: <span id="coinsEl">1000</span> 🪙</div>
+    <div>Win: <span id="winEl">0</span></div>
+  </div>
+  <div id="fsBanner" class="hidden">🚀 FREE SPINS LEFT: <span id="fsCountEl">10</span> (STICKY MULTIPLIERS!)</div>
+  <div id="status">Match 5+ candies for 2x–128x spots • Land 3+ 🚀 for Free Spins!</div>
+  <div class="grid" id="grid"></div>
+  <div class="controls">
+    <div class="bet-row">
+      <span style="font-size:0.8rem;color:#cbd5e1;font-weight:700;">Bet:</span>
+      <button class="chip active" data-bet="2.5">2.5</button>
+      <button class="chip" data-bet="5">5</button>
+      <button class="chip" data-bet="10">10</button>
+      <button class="chip" data-bet="25">25</button>
+      <button class="chip" data-bet="50">50</button>
+      <button class="chip" data-bet="100">100</button>
+    </div>
+    <div class="action-row">
+      <button class="spin-btn" id="spinBtn" onclick="spin('normal')">SPIN</button>
+      <button class="buy-btn" id="buyBtn" onclick="buyBonus(false)">Buy Bonus (250)</button>
+      <button class="super-btn" id="superBtn" onclick="buyBonus(true)">⚡ Super Bonus (1250)</button>
+    </div>
+  </div>
+  <script>
+    const BASE_POOL = new Array(
+      "🧸", "🧸", "🧸", "🧸",
+      "🍬", "🍬", "🍬", "🍬",
+      "🍭", "🍭", "🍭",
+      "🍩", "🍩", "🍩",
+      "🧁", "🧁",
+      "🍓", "🍓",
+      "⭐"
+    );
+    const BONUS_POOL = new Array(
+      "🧸", "🧸", "🧸", "🧸", "🧸",
+      "🍬", "🍬", "🍬", "🍬",
+      "🍭", "🍭", "🍭",
+      "🍩", "🍩",
+      "🧁", "🧁",
+      "🍓",
+      "⭐"
+    );
+    const PAYS = { "🧸": 1.2, "🍬": 1.8, "🍭": 2.5, "🍩": 3.5, "🧁": 5, "🍓": 8, "⭐": 15 };
+    const SIZE = 7;
+
+    const gridEl = document.getElementById("grid"), coinsEl = document.getElementById("coinsEl");
+    const winEl = document.getElementById("winEl"), statusEl = document.getElementById("status");
+    const spinBtn = document.getElementById("spinBtn"), superBtn = document.getElementById("superBtn"), buyBtn = document.getElementById("buyBtn");
+    const fsBanner = document.getElementById("fsBanner"), fsCountEl = document.getElementById("fsCountEl");
+
+    let coins = Number(localStorage.getItem("duckCoins") || 1000);
+    if (coins <= 0) coins = 500;
+    coinsEl.textContent = coins;
+
+    let bet = 2.5, spinning = false, spinWin = 0, freeSpins = 0, bonusTotal = 0, isSuperMode = false;
+    let board = Array.from({ length: SIZE }, () => Array.from({ length: SIZE }, () => randSym(false)));
+    let spots = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+
+    function fmtNum(n) {
+      return Number.isInteger(n) ? n : Number(n.toFixed(1));
+    }
+
+    function updateBuyLabels() {
+      buyBtn.textContent = "Buy Bonus (" + fmtNum(bet * 100) + ")";
+      superBtn.textContent = "⚡ Super Bonus (" + fmtNum(bet * 500) + ")";
+    }
+    updateBuyLabels();
+
+    document.querySelectorAll(".chip").forEach(chip => {
+      chip.addEventListener("click", () => {
+        if (spinning || freeSpins > 0) return;
+        bet = Number(chip.dataset.bet);
+        updateBuyLabels();
+        document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+        chip.classList.add("active");
+      });
+    });
+
+    function randSym(allowScatter) {
+      if (allowScatter && Math.random() < 0.0085) return "🚀";
+      const pool = document.body.classList.contains("bonus-mode") ? BONUS_POOL : BASE_POOL;
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    function countScatters() {
+      let n = 0;
+      for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) if (board[r][c] === "🚀") n++;
+      return n;
+    }
+
+    function render(animMap, burstSet) {
+      gridEl.innerHTML = "";
+      for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+        const key = r + "," + c;
+        const isBurst = burstSet && burstSet.has(key);
+        const div = document.createElement("div");
+        const m = spots[r][c], sym = board[r][c];
+        div.className = "cell" + (isBurst ? " win-flash" : sym === "🚀" ? " scatter" : m === 1 ? " marked" : m >= 2 ? " hot" : "");
+
+        if (sym) {
+          const span = document.createElement("span");
+          span.className = "sym";
+          span.textContent = sym;
+          if (isBurst) {
+            span.classList.add("burst");
+          } else if (animMap && animMap[r][c]) {
+            span.classList.add("drop");
+            span.style.setProperty("--drop-from", (-animMap[r][c].dist * 48) + "px");
+            span.style.setProperty("--delay", animMap[r][c].delay + "ms");
+          }
+          div.appendChild(span);
+        }
+
+        if (m >= 2) {
+          const tag = document.createElement("span");
+          tag.className = "mult-tag";
+          tag.textContent = m + "x";
+          div.appendChild(tag);
+        }
+        gridEl.appendChild(div);
+      }
+    }
+
+    function findClusters() {
+      const visited = Array.from({ length: SIZE }, () => Array(SIZE).fill(false));
+      const clusters = new Array();
+      for (let r = 0; r < SIZE; r++) for (let c = 0; c < SIZE; c++) {
+        const sym = board[r][c];
+        if (!sym || sym === "🚀" || visited[r][c]) continue;
+        const queue = new Array(new Array(r, c)), group = new Array();
+        visited[r][c] = true;
+        while (queue.length) {
+          const cell = queue.shift();
+          const cr = cell[0], cc = cell[1];
+          group.push(new Array(cr, cc));
+          const dirs = new Array(new Array(1, 0), new Array(-1, 0), new Array(0, 1), new Array(0, -1));
+          for (let d = 0; d < dirs.length; d++) {
+            const nr = cr + dirs[d][0], nc = cc + dirs[d][1];
+            if (nr >= 0 && nr < SIZE && nc >= 0 && nc < SIZE && !visited[nr][nc] && board[nr][nc] === sym) {
+              visited[nr][nc] = true; queue.push(new Array(nr, nc));
+            }
+          }
+        }
+        if (group.length >= 5) clusters.push({ sym: sym, cells: group });
+      }
+      return clusters;
+    }
+    function buyBonus(isSuper) {
+      if (spinning || freeSpins > 0) return;
+      const mult = isSuper ? 500 : 100;
+      const cost = fmtNum(bet * mult);
+      if (coins < cost) {
+        statusEl.textContent = "Need " + cost + " coins (or pick a lower bet chip)!";
+        return;
+      }
+      coins = fmtNum(coins - cost);
+      coinsEl.textContent = coins; localStorage.setItem("duckCoins", coins);
+      isSuperMode = isSuper;
+      spin("bonus");
+    }
+
+    function spin(mode) {
+      if (spinning) return;
+      const isFree = freeSpins > 0;
+
+      if (!isFree && mode === "normal") {
+        if (coins < bet) { coins = 500; statusEl.textContent = "500 free coins added!"; }
+        coins = fmtNum(coins - bet);
+        coinsEl.textContent = coins; localStorage.setItem("duckCoins", coins);
+        isSuperMode = false;
+        spots = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
+        spinWin = 0; winEl.textContent = 0;
+      } else if (isFree) {
+        freeSpins--;
+        fsCountEl.textContent = freeSpins;
+      } else if (mode === "bonus") {
+        spots = Array.from({ length: SIZE }, () =>
+          Array.from({ length: SIZE }, () => isSuperMode ? (Math.random() < 0.25 ? 4 : 2) : 0)
+        );
+        spinWin = 0; winEl.textContent = 0;
+      }
+
+      spinning = true; spinBtn.disabled = true; superBtn.disabled = true; buyBtn.disabled = true;
+      statusEl.textContent = isSuperMode && !isFree
+        ? "⚡ SUPER BONUS TRIGGERED! ALL 49 SPOTS AT 2x–4x!"
+        : isFree ? (isSuperMode ? "⚡ Super Free Spin (Full Grid Locked!)..." : "🚀 Free Spin (Spots Locked!)...")
+        : "Dropping candies...";
+
+      board = Array.from({ length: SIZE }, () => Array.from({ length: SIZE }, () => randSym(true)));
+      if (mode === "bonus") { board[0][0] = "🚀"; board[0][6] = "🚀"; board[6][0] = "🚀"; }
+
+      const animMap = Array.from({ length: SIZE }, (_, r) =>
+        Array.from({ length: SIZE }, (_, c) => ({ dist: r + 3, delay: c * 38 + (SIZE - r) * 14 }))
+      );
+      render(animMap, null);
+      setTimeout(() => processTumble(1), 540);
+    }
+
+    function processTumble(tumbleNum) {
+      const clusters = findClusters();
+      if (clusters.length === 0) {
+        finishSpinSequence();
+        return;
+      }
+
+      let roundPayout = 0;
+      const burstSet = new Set();
+
+      clusters.forEach(cl => {
+        let spotMultSum = 0;
+        cl.cells.forEach(pos => {
+          const r = pos[0], c = pos[1];
+          burstSet.add(r + "," + c);
+          if (spots[r][c] >= 2) spotMultSum += spots[r][c];
+          if (spots[r][c] === 0) spots[r][c] = 1;
+          else if (spots[r][c] === 1) spots[r][c] = 2;
+          else spots[r][c] = Math.min(128, spots[r][c] * 2);
+        });
+        const totalMult = Math.max(1, spotMultSum);
+        const clusterScale = Math.pow(cl.cells.length - 4, 1.45) + 1;
+        const baseWin = fmtNum((bet / 2.5) * PAYS[cl.sym] * clusterScale);
+        roundPayout = fmtNum(roundPayout + baseWin * totalMult);
+      });
+
+      const inBonus = document.body.classList.contains("bonus-mode");
+      const maxWin = bet * 5000;
+      spinWin = Math.min(maxWin, fmtNum(spinWin + roundPayout));
+      if (inBonus) bonusTotal = Math.min(maxWin, fmtNum(bonusTotal + roundPayout));
+
+      winEl.textContent = inBonus ? bonusTotal : spinWin;
+      statusEl.textContent = "🍬 Tumble #" + tumbleNum + "! +" + roundPayout + " coins!";
+      render(null, burstSet);
+
+      if ((inBonus ? bonusTotal : spinWin) >= maxWin) {
+        freeSpins = 0;
+        statusEl.textContent = "👑 MAX WIN HIT! (" + maxWin + " coins!)";
+        setTimeout(finishSpinSequence, 850);
+        return;
+      }
+
+      setTimeout(() => {
+        burstSet.forEach(key => {
+          const parts = key.split(",");
+          board[Number(parts[0])][Number(parts[1])] = null;
+        });
+
+        const animMap = Array.from({ length: SIZE }, () => Array(SIZE).fill(null));
+        for (let c = 0; c < SIZE; c++) {
+          let write = SIZE - 1;
+          for (let r = SIZE - 1; r >= 0; r--) {
+            if (board[r][c] !== null) {
+              const dropDist = write - r;
+              board[write][c] = board[r][c];
+              if (dropDist > 0) animMap[write][c] = { dist: dropDist, delay: c * 22 };
+              write--;
+            }
+          }
+          const newCount = write + 1;
+          while (write >= 0) {
+            board[write][c] = randSym(false);
+            animMap[write][c] = { dist: newCount + 1, delay: c * 22 + (newCount - write) * 18 };
+            write--;
+          }
+        }
+
+        render(animMap, null);
+        setTimeout(() => processTumble(tumbleNum + 1), 440);
+      }, 330);
+    }
+
+    function finishSpinSequence() {
+      const scatters = countScatters();
+      const inBonus = document.body.classList.contains("bonus-mode");
+
+      if (!inBonus && scatters >= 3) {
+        const awarded = scatters === 3 ? 10 : scatters === 4 ? 12 : 15;
+        freeSpins = awarded;
+        bonusTotal = spinWin;
+        spinWin = 0;
+        document.body.classList.add("bonus-mode");
+        fsBanner.classList.remove("hidden");
+        fsCountEl.textContent = freeSpins;
+        statusEl.textContent = (isSuperMode ? "⚡ SUPER BONUS: " : "🚀 ") + awarded + " FREE SPINS TRIGGERED!";
+        setTimeout(() => { spinning = false; spin("normal"); }, 1200);
+        return;
+      }
+
+      if (inBonus && scatters >= 3) {
+        freeSpins += 5;
+        fsCountEl.textContent = freeSpins;
+        statusEl.textContent = "🚀 RETRIGGER! +5 Extra Free Spins!";
+      }
+
+      if (inBonus && freeSpins > 0) {
+        setTimeout(() => { spinning = false; spin("normal"); }, 950);
+        return;
+      }
+
+      if (inBonus && freeSpins === 0) {
+        document.body.classList.remove("bonus-mode");
+        fsBanner.classList.add("hidden");
+        coins = fmtNum(coins + bonusTotal);
+        coinsEl.textContent = coins; localStorage.setItem("duckCoins", coins);
+        statusEl.textContent = "🏆 BONUS COMPLETE! Total Win: +" + bonusTotal + " coins!";
+        bonusTotal = 0; spinWin = 0; isSuperMode = false;
+        spinning = false; spinBtn.disabled = false; superBtn.disabled = false; buyBtn.disabled = false;
+        return;
+      }
+
+      spinning = false; spinBtn.disabled = false; superBtn.disabled = false; buyBtn.disabled = false;
+      if (spinWin > 0) {
+        coins = fmtNum(coins + spinWin);
+        coinsEl.textContent = coins; localStorage.setItem("duckCoins", coins);
+        statusEl.textContent = "🎉 Total Tumble Win: +" + spinWin + " coins!";
+      } else {
+        statusEl.textContent = "No 5+ cluster—spin again!";
+      }
+    }
+
+    render(null, null);
+  </script>
+</body>
+</html>
